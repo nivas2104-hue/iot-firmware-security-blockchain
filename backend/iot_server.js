@@ -22,8 +22,7 @@ app.get("/set-version/:v", (req, res) => {
 });
 const cors = require("cors");
 app.use(cors());
-const provider = new ethers.JsonRpcProvider("http://127.0.0.1:8545");
-
+const provider = new ethers.JsonRpcProvider("https://rpc.ankr.com/eth_sepolia");
 const path = require("path");
 
 // ADD THIS
