@@ -1,0 +1,20 @@
+node_modules/
+.env
+
+# Hardhat
+/cache
+/artifacts
+
+# TypeChain
+/typechain
+/typechain-types
+
+# Coverage
+/coverage
+/coverage.json
+
+# Ignition
+ignition/deployments/chain-31337
+
+# Logs
+*.log

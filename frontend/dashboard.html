@@ -1,0 +1,1718 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>FirmwareChain — IoT Integrity Dashboard</title>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;500;600;700&family=Orbitron:wght@400;700;900&display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.7.0/ethers.umd.min.js"></script>
+    <style>
+      :root {
+        --bg: #060a0f;
+        --surface: #0c1219;
+        --surface2: #111c27;
+        --border: #1a3045;
+        --accent: #00d4ff;
+        --accent2: #00ff9d;
+        --danger: #ff3a5c;
+        --warn: #ffaa00;
+        --text: #c8dde8;
+        --text-dim: #4a6a80;
+        --text-bright: #e8f4ff;
+        --glow: 0 0 20px rgba(0, 212, 255, 0.3);
+        --glow-green: 0 0 20px rgba(0, 255, 157, 0.3);
+        --glow-red: 0 0 20px rgba(255, 58, 92, 0.3);
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        background: var(--bg);
+        color: var(--text);
+        font-family: "Rajdhani", sans-serif;
+        font-size: 15px;
+        min-height: 100vh;
+        overflow-x: hidden;
+      }
+      body::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        background-image:
+          linear-gradient(rgba(0, 212, 255, 0.03) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(0, 212, 255, 0.03) 1px, transparent 1px);
+        background-size: 40px 40px;
+        pointer-events: none;
+        z-index: 0;
+      }
+      body::after {
+        content: "";
+        position: fixed;
+        inset: 0;
+        background: repeating-linear-gradient(
+          0deg,
+          transparent,
+          transparent 2px,
+          rgba(0, 0, 0, 0.08) 2px,
+          rgba(0, 0, 0, 0.08) 4px
+        );
+        pointer-events: none;
+        z-index: 0;
+      }
+      .page {
+        position: relative;
+        z-index: 1;
+      }
+
+      header {
+        border-bottom: 1px solid var(--border);
+        padding: 0 32px;
+        height: 64px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        background: rgba(6, 10, 15, 0.9);
+        backdrop-filter: blur(8px);
+        position: sticky;
+        top: 0;
+        z-index: 100;
+      }
+      .logo {
+        font-family: "Orbitron", monospace;
+        font-size: 18px;
+        font-weight: 900;
+        color: var(--accent);
+        text-shadow: var(--glow);
+        letter-spacing: 2px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .logo-icon {
+        width: 32px;
+        height: 32px;
+        border: 2px solid var(--accent);
+        border-radius: 6px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 14px;
+        box-shadow: var(--glow);
+        animation: pulse-border 2s infinite;
+      }
+      @keyframes pulse-border {
+        0%,
+        100% {
+          box-shadow: 0 0 10px rgba(0, 212, 255, 0.3);
+        }
+        50% {
+          box-shadow: 0 0 25px rgba(0, 212, 255, 0.7);
+        }
+      }
+      .header-right {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+      }
+      .chain-status {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-family: "Share Tech Mono", monospace;
+        font-size: 12px;
+      }
+      .chain-status.connected {
+        color: var(--accent2);
+      }
+      .chain-status.disconnected {
+        color: var(--danger);
+      }
+      .chain-status.connecting {
+        color: var(--warn);
+      }
+      .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: currentColor;
+        animation: blink 1.5s infinite;
+      }
+      @keyframes blink {
+        0%,
+        100% {
+          opacity: 1;
+        }
+        50% {
+          opacity: 0.3;
+        }
+      }
+      .block-counter {
+        font-family: "Share Tech Mono", monospace;
+        font-size: 11px;
+        color: var(--text-dim);
+        padding: 4px 12px;
+        border: 1px solid var(--border);
+        border-radius: 4px;
+      }
+
+      .main {
+        padding: 32px;
+        max-width: 1400px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 28px;
+      }
+
+      .conn-banner {
+        background: rgba(255, 170, 0, 0.07);
+        border: 1px solid rgba(255, 170, 0, 0.35);
+        border-radius: 8px;
+        padding: 14px 20px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        font-family: "Share Tech Mono", monospace;
+        font-size: 12px;
+        color: var(--warn);
+      }
+      .conn-banner.hidden {
+        display: none;
+      }
+      .conn-banner.error {
+        background: rgba(255, 58, 92, 0.07);
+        border-color: rgba(255, 58, 92, 0.35);
+        color: var(--danger);
+      }
+
+      .stats-row {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 16px;
+      }
+      .stat-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 20px 24px;
+        position: relative;
+        overflow: hidden;
+        transition: border-color 0.3s;
+        animation: fadeIn 0.5s ease both;
+      }
+      .stat-card::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 2px;
+        background: linear-gradient(
+          90deg,
+          transparent,
+          var(--accent),
+          transparent
+        );
+        opacity: 0.6;
+      }
+      .stat-card:hover {
+        border-color: var(--accent);
+      }
+      .stat-label {
+        font-size: 11px;
+        letter-spacing: 2px;
+        text-transform: uppercase;
+        color: var(--text-dim);
+        margin-bottom: 10px;
+      }
+      .stat-value {
+        font-family: "Orbitron", monospace;
+        font-size: 28px;
+        font-weight: 700;
+        color: var(--text-bright);
+      }
+      .stat-value.green {
+        color: var(--accent2);
+        text-shadow: var(--glow-green);
+      }
+      .stat-value.red {
+        color: var(--danger);
+        text-shadow: var(--glow-red);
+      }
+      .stat-value.blue {
+        color: var(--accent);
+        text-shadow: var(--glow);
+      }
+      .stat-sub {
+        font-size: 11px;
+        color: var(--text-dim);
+        margin-top: 6px;
+        font-family: "Share Tech Mono", monospace;
+      }
+
+      .section-title {
+        font-family: "Orbitron", monospace;
+        font-size: 12px;
+        letter-spacing: 3px;
+        text-transform: uppercase;
+        color: var(--accent);
+        margin-bottom: 16px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .section-title::after {
+        content: "";
+        flex: 1;
+        height: 1px;
+        background: linear-gradient(90deg, var(--border), transparent);
+      }
+
+      .alert-banner {
+        background: rgba(255, 58, 92, 0.08);
+        border: 1px solid rgba(255, 58, 92, 0.4);
+        border-radius: 8px;
+        padding: 16px 20px;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        animation: alert-pulse 2s infinite;
+      }
+      .alert-banner.hidden {
+        display: none;
+      }
+      @keyframes alert-pulse {
+        0%,
+        100% {
+          border-color: rgba(255, 58, 92, 0.4);
+        }
+        50% {
+          border-color: rgba(255, 58, 92, 0.9);
+          box-shadow: 0 0 20px rgba(255, 58, 92, 0.2);
+        }
+      }
+      .alert-icon {
+        font-size: 22px;
+        flex-shrink: 0;
+      }
+      .alert-text strong {
+        font-family: "Orbitron", monospace;
+        font-size: 13px;
+        color: var(--danger);
+        display: block;
+        margin-bottom: 3px;
+      }
+      .alert-text span {
+        font-family: "Share Tech Mono", monospace;
+        font-size: 11px;
+        color: rgba(255, 58, 92, 0.7);
+      }
+      .alert-close {
+        margin-left: auto;
+        background: none;
+        border: 1px solid rgba(255, 58, 92, 0.4);
+        color: var(--danger);
+        padding: 4px 12px;
+        border-radius: 4px;
+        cursor: pointer;
+        font-family: "Share Tech Mono", monospace;
+        font-size: 11px;
+        transition: all 0.2s;
+      }
+      .alert-close:hover {
+        background: rgba(255, 58, 92, 0.15);
+      }
+
+      .two-col {
+        display: grid;
+        grid-template-columns: 1fr 380px;
+        gap: 24px;
+      }
+
+      .table-wrap {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        overflow: hidden;
+        animation: fadeIn 0.5s ease both;
+      }
+      .table-header {
+        padding: 16px 20px;
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        background: var(--surface2);
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      thead th {
+        padding: 12px 16px;
+        font-size: 10px;
+        letter-spacing: 2px;
+        text-transform: uppercase;
+        color: var(--text-dim);
+        text-align: left;
+        border-bottom: 1px solid var(--border);
+        background: rgba(0, 0, 0, 0.2);
+      }
+      tbody tr {
+        border-bottom: 1px solid rgba(26, 48, 69, 0.5);
+        transition: background 0.2s;
+      }
+      tbody tr:hover {
+        background: rgba(0, 212, 255, 0.04);
+      }
+      tbody tr:last-child {
+        border-bottom: none;
+      }
+      tbody td {
+        padding: 14px 16px;
+        font-size: 13px;
+        vertical-align: middle;
+      }
+      .empty-row td {
+        text-align: center;
+        color: var(--text-dim);
+        font-family: "Share Tech Mono", monospace;
+        font-size: 12px;
+        padding: 32px;
+      }
+      .version-tag {
+        font-family: "Share Tech Mono", monospace;
+        font-size: 13px;
+        color: var(--accent);
+        font-weight: 600;
+      }
+      .hash-cell {
+        font-family: "Share Tech Mono", monospace;
+        font-size: 11px;
+        color: var(--text-dim);
+        max-width: 180px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        cursor: help;
+      }
+      .timestamp {
+        font-family: "Share Tech Mono", monospace;
+        font-size: 11px;
+        color: var(--text-dim);
+      }
+      .status-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px;
+        border-radius: 4px;
+        font-size: 11px;
+        font-family: "Share Tech Mono", monospace;
+        letter-spacing: 1px;
+        font-weight: 600;
+      }
+      .status-badge.verified {
+        background: rgba(0, 255, 157, 0.1);
+        border: 1px solid rgba(0, 255, 157, 0.3);
+        color: var(--accent2);
+      }
+      .status-badge.tampered {
+        background: rgba(255, 58, 92, 0.1);
+        border: 1px solid rgba(255, 58, 92, 0.4);
+        color: var(--danger);
+      }
+      .status-badge.pending {
+        background: rgba(255, 170, 0, 0.1);
+        border: 1px solid rgba(255, 170, 0, 0.3);
+        color: var(--warn);
+      }
+      .status-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: currentColor;
+      }
+      .action-btn {
+        background: none;
+        border: 1px solid var(--border);
+        color: var(--text-dim);
+        padding: 4px 10px;
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 11px;
+        font-family: "Share Tech Mono", monospace;
+        transition: all 0.2s;
+      }
+      .action-btn:hover {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+      .action-btn:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+
+      .form-panel {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        animation: fadeIn 0.5s ease both;
+      }
+      .form-panel-header {
+        padding: 16px 20px;
+        border-bottom: 1px solid var(--border);
+        background: var(--surface2);
+      }
+      .form-body {
+        padding: 20px;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+      .field label {
+        display: block;
+        font-size: 10px;
+        letter-spacing: 2px;
+        text-transform: uppercase;
+        color: var(--text-dim);
+        margin-bottom: 6px;
+      }
+      .field input,
+      .field textarea {
+        width: 100%;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        color: var(--text-bright);
+        padding: 10px 12px;
+        border-radius: 5px;
+        font-family: "Share Tech Mono", monospace;
+        font-size: 12px;
+        outline: none;
+        transition:
+          border-color 0.2s,
+          box-shadow 0.2s;
+      }
+      .field input:focus,
+      .field textarea:focus {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 2px rgba(0, 212, 255, 0.1);
+      }
+      .field textarea {
+        resize: vertical;
+        min-height: 72px;
+      }
+      .hash-display {
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 5px;
+        padding: 10px 12px;
+        font-family: "Share Tech Mono", monospace;
+        font-size: 10px;
+        color: var(--accent2);
+        word-break: break-all;
+        line-height: 1.6;
+        min-height: 48px;
+      }
+      .btn-primary {
+        width: 100%;
+        background: linear-gradient(
+          135deg,
+          rgba(0, 212, 255, 0.15),
+          rgba(0, 212, 255, 0.05)
+        );
+        border: 1px solid var(--accent);
+        color: var(--accent);
+        padding: 12px;
+        border-radius: 6px;
+        font-family: "Orbitron", monospace;
+        font-size: 12px;
+        letter-spacing: 2px;
+        cursor: pointer;
+        transition: all 0.3s;
+        text-transform: uppercase;
+      }
+      .btn-primary:hover {
+        background: linear-gradient(
+          135deg,
+          rgba(0, 212, 255, 0.25),
+          rgba(0, 212, 255, 0.1)
+        );
+        box-shadow: var(--glow);
+        transform: translateY(-1px);
+      }
+      .btn-primary:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+        transform: none;
+      }
+      .tx-status {
+        font-family: "Share Tech Mono", monospace;
+        font-size: 11px;
+        color: var(--warn);
+        text-align: center;
+        min-height: 16px;
+      }
+
+      .logs-wrap {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        overflow: hidden;
+        animation: fadeIn 0.5s ease both;
+      }
+      .logs-header {
+        padding: 16px 20px;
+        border-bottom: 1px solid var(--border);
+        background: var(--surface2);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .logs-body {
+        max-height: 260px;
+        overflow-y: auto;
+        font-family: "Share Tech Mono", monospace;
+        font-size: 12px;
+      }
+      .logs-body::-webkit-scrollbar {
+        width: 4px;
+      }
+      .logs-body::-webkit-scrollbar-track {
+        background: var(--bg);
+      }
+      .logs-body::-webkit-scrollbar-thumb {
+        background: var(--border);
+        border-radius: 2px;
+      }
+      .log-entry {
+        padding: 10px 20px;
+        border-bottom: 1px solid rgba(26, 48, 69, 0.4);
+        display: grid;
+        grid-template-columns: 140px 80px 1fr;
+        gap: 16px;
+        align-items: center;
+        transition: background 0.2s;
+      }
+      .log-entry:hover {
+        background: rgba(0, 212, 255, 0.03);
+      }
+      .log-entry:last-child {
+        border-bottom: none;
+      }
+      .log-time {
+        color: var(--text-dim);
+        font-size: 11px;
+      }
+      .log-type {
+        font-size: 10px;
+        padding: 2px 8px;
+        border-radius: 3px;
+        text-align: center;
+        font-weight: 600;
+        letter-spacing: 1px;
+      }
+      .log-type.VERIFY {
+        background: rgba(0, 255, 157, 0.1);
+        color: var(--accent2);
+        border: 1px solid rgba(0, 255, 157, 0.2);
+      }
+      .log-type.TAMPER {
+        background: rgba(255, 58, 92, 0.1);
+        color: var(--danger);
+        border: 1px solid rgba(255, 58, 92, 0.2);
+      }
+      .log-type.REGISTER {
+        background: rgba(0, 212, 255, 0.1);
+        color: var(--accent);
+        border: 1px solid rgba(0, 212, 255, 0.2);
+      }
+      .log-type.DEPLOY {
+        background: rgba(255, 170, 0, 0.1);
+        color: var(--warn);
+        border: 1px solid rgba(255, 170, 0, 0.2);
+      }
+      .log-type.ERROR {
+        background: rgba(255, 58, 92, 0.1);
+        color: var(--danger);
+        border: 1px solid rgba(255, 58, 92, 0.2);
+      }
+      .log-msg {
+        color: var(--text);
+        font-size: 12px;
+      }
+
+      .toast {
+        position: fixed;
+        bottom: 32px;
+        right: 32px;
+        background: var(--surface2);
+        border: 1px solid var(--accent2);
+        border-radius: 8px;
+        padding: 14px 20px;
+        font-family: "Share Tech Mono", monospace;
+        font-size: 12px;
+        color: var(--accent2);
+        box-shadow: var(--glow-green);
+        z-index: 999;
+        transform: translateY(80px);
+        opacity: 0;
+        transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        max-width: 420px;
+      }
+      .toast.show {
+        transform: translateY(0);
+        opacity: 1;
+      }
+      @keyframes fadeIn {
+        from {
+          opacity: 0;
+          transform: translateY(12px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+      @media (max-width: 1100px) {
+        .two-col {
+          grid-template-columns: 1fr;
+        }
+        .stats-row {
+          grid-template-columns: repeat(2, 1fr);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <div class="logo">
+          <div class="logo-icon">&#x26D3;</div>
+          FIRMWARECHAIN
+        </div>
+        <div class="header-right">
+          <div class="chain-status connecting" id="chainStatus">
+            <span class="dot"></span
+            ><span id="chainStatusText">CONNECTING...</span>
+          </div>
+          <div class="block-counter" id="blockCounter">BLOCK #&#8212;</div>
+        </div>
+      </header>
+      <h3>Device Status</h3>
+      <table border="1">
+        <thead>
+          <tr>
+            <th>Device ID</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="deviceTableBody"></tbody>
+      </table>
+
+      <div class="main">
+        <div class="conn-banner" id="connBanner">
+          <span>&#x27F3;</span
+          ><span id="connMsg"
+            >Connecting to Hardhat node at http://127.0.0.1:8545&#8230;</span
+          >
+        </div>
+
+        <div class="stats-row">
+          <div class="stat-card">
+            <div class="stat-label">Total Firmware</div>
+            <div class="stat-value blue" id="totalFw">&#8212;</div>
+            <div class="stat-sub">Registered on chain</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Verified</div>
+            <div class="stat-value green" id="verifiedFw">&#8212;</div>
+            <div class="stat-sub">Hash matched</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Tampered</div>
+            <div class="stat-value red" id="tamperedFw">&#8212;</div>
+            <div class="stat-sub">Hash mismatch</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Verifications Run</div>
+            <div class="stat-value" id="totalChecks">0</div>
+            <div class="stat-sub">This session</div>
+          </div>
+        </div>
+
+        <div class="alert-banner hidden" id="alertBanner">
+          <div class="alert-icon">&#9888;</div>
+          <div class="alert-text">
+            <strong id="alertTitle">TAMPER DETECTED</strong>
+            <span id="alertDetail">&#8212;</span>
+          </div>
+          <button
+            class="alert-close"
+            onclick="
+              document.getElementById('alertBanner').classList.add('hidden')
+            "
+          >
+            DISMISS
+          </button>
+        </div>
+
+        <div class="two-col">
+          <div>
+            <div class="section-title">Firmware Registry</div>
+            <div class="table-wrap">
+              <div class="table-header">
+                <span
+                  style="
+                    font-size: 12px;
+                    color: var(--text-dim);
+                    font-family: &quot;Share Tech Mono&quot;, monospace;
+                  "
+                  >FirmwareRegistry.sol &#8212; 0xe7f1&#8230;0512</span
+                >
+                <button
+                  class="action-btn"
+                  id="verifyAllBtn"
+                  onclick="verifyAll()"
+                  disabled
+                >
+                  &#x27F3; VERIFY ALL
+                </button>
+              </div>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Version</th>
+                    <th>SHA256 Hash</th>
+                    <th>Stored At</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="firmwareTable">
+                  <tr class="empty-row">
+                    <td colspan="5">Connecting to blockchain&#8230;</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div>
+            <div class="section-title">Register Firmware</div>
+            <div class="form-panel">
+              <div class="form-panel-header">
+                <span
+                  style="
+                    font-size: 11px;
+                    color: var(--text-dim);
+                    font-family: &quot;Share Tech Mono&quot;, monospace;
+                  "
+                  >addFirmware(version, hash) &#8594; blockchain</span
+                >
+              </div>
+              <div class="form-body">
+                <div class="field">
+                  <label>Version Tag</label
+                  ><input type="text" id="fwVersion" placeholder="e.g. v2.2" />
+                </div>
+                <div class="field">
+                  <label>Firmware Content (simulated)</label
+                  ><textarea
+                    id="fwContent"
+                    placeholder="Paste firmware content or description&#8230;"
+                  ></textarea>
+                </div>
+                <div class="field">
+                  <label>SHA256 Hash (auto-generated)</label>
+                  <div class="hash-display" id="hashPreview">
+                    &#8212; enter content to generate hash &#8212;
+                  </div>
+                </div>
+                <button
+                  class="btn-primary"
+                  id="registerBtn"
+                  onclick="registerFirmware()"
+                  disabled
+                >
+                  &#x26D3; REGISTER ON BLOCKCHAIN
+                </button>
+                <div class="tx-status" id="txStatus"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="section-title">Register Device</div>
+
+        <div class="form-panel">
+          <div class="form-panel-header">
+            <span
+              style="
+                font-size: 11px;
+                color: var(--text-dim);
+                font-family: &quot;Share Tech Mono&quot;, monospace;
+              "
+            >
+              registerDevice(deviceId, publicKey) → blockchain
+            </span>
+          </div>
+
+          <div class="form-body">
+            <div class="field">
+              <label>Device ID</label>
+              <input type="text" id="deviceId" placeholder="device_001" />
+            </div>
+
+            <div class="field">
+              <label>Device Public Key</label>
+              <textarea
+                id="deviceKey"
+                placeholder="Paste device public key"
+              ></textarea>
+            </div>
+
+            <button class="btn-primary" onclick="registerDevice()">
+              REGISTER DEVICE
+            </button>
+
+            <div class="tx-status" id="deviceTx"></div>
+          </div>
+        </div>
+        <div class="section-title">Registered Devices</div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Device ID</th>
+                <th>Public Key</th>
+                <th>Registered Time</th>
+              </tr>
+            </thead>
+
+            <tbody id="deviceTable">
+              <tr class="empty-row">
+                <td colspan="3">No devices registered yet</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="section-title">Device Firmware Check</div>
+
+        <div class="form-panel">
+          <div class="form-panel-header">
+            <span
+              style="
+                font-size: 11px;
+                color: var(--text-dim);
+                font-family: &quot;Share Tech Mono&quot;, monospace;
+              "
+            >
+              Simulated IoT Device Verification
+            </span>
+          </div>
+
+          <div class="form-body">
+            <div class="field">
+              <label>Firmware Version</label>
+              <input type="text" id="deviceVersion" placeholder="e.g. v1.0" />
+            </div>
+
+            <div class="field">
+              <label>Upload Device Firmware File</label>
+              <input type="file" id="deviceFile" />
+            </div>
+
+            <button class="btn-primary" onclick="verifyDeviceFirmware()">
+              VERIFY DEVICE FIRMWARE
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <div class="section-title">Verification History</div>
+          <div class="logs-wrap">
+            <div class="logs-header">
+              <span
+                style="
+                  font-size: 11px;
+                  color: var(--text-dim);
+                  font-family: &quot;Share Tech Mono&quot;, monospace;
+                "
+                >Live blockchain event log</span
+              >
+              <button class="action-btn" onclick="clearLogs()">CLEAR</button>
+            </div>
+            <div class="logs-body" id="logsBody">
+              <div class="log-entry">
+                <span class="log-time">&#8212;</span
+                ><span class="log-type DEPLOY">DEPLOY</span
+                ><span class="log-msg"
+                  >Waiting for blockchain connection&#8230;</span
+                >
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="toast" id="toast"></div>
+
+    <script>
+      // ── CONFIG ───────────────────────────────────────────────────────────────────
+      const CONTRACT_ADDRESS = "0x5FbDB2315678afecb367f032d93F642f64180aa3";
+      const RPC_URL = "http://127.0.0.1:8545";
+
+      const CONTRACT_ABI = [
+        {
+          anonymous: false,
+          inputs: [
+            {
+              indexed: false,
+              internalType: "string",
+              name: "deviceId",
+              type: "string",
+            },
+            {
+              indexed: false,
+              internalType: "string",
+              name: "publicKey",
+              type: "string",
+            },
+          ],
+          name: "DeviceRegistered",
+          type: "event",
+        },
+        {
+          anonymous: false,
+          inputs: [
+            {
+              indexed: false,
+              internalType: "string",
+              name: "version",
+              type: "string",
+            },
+            {
+              indexed: false,
+              internalType: "string",
+              name: "hash",
+              type: "string",
+            },
+          ],
+          name: "FirmwareAdded",
+          type: "event",
+        },
+        {
+          anonymous: false,
+          inputs: [
+            {
+              indexed: false,
+              internalType: "string",
+              name: "deviceId",
+              type: "string",
+            },
+            {
+              indexed: false,
+              internalType: "string",
+              name: "logHash",
+              type: "string",
+            },
+          ],
+          name: "LogStored",
+          type: "event",
+        },
+        {
+          inputs: [
+            { internalType: "string", name: "version", type: "string" },
+            { internalType: "string", name: "hash", type: "string" },
+          ],
+          name: "addFirmware",
+          outputs: [],
+          stateMutability: "nonpayable",
+          type: "function",
+        },
+        {
+          inputs: [{ internalType: "string", name: "", type: "string" }],
+          name: "deviceLogs",
+          outputs: [
+            { internalType: "string", name: "deviceId", type: "string" },
+            { internalType: "string", name: "logHash", type: "string" },
+            { internalType: "uint256", name: "timestamp", type: "uint256" },
+          ],
+          stateMutability: "view",
+          type: "function",
+        },
+        {
+          inputs: [{ internalType: "string", name: "", type: "string" }],
+          name: "devices",
+          outputs: [
+            { internalType: "string", name: "deviceId", type: "string" },
+            { internalType: "string", name: "publicKey", type: "string" },
+            { internalType: "uint256", name: "registeredAt", type: "uint256" },
+          ],
+          stateMutability: "view",
+          type: "function",
+        },
+        {
+          inputs: [{ internalType: "string", name: "", type: "string" }],
+          name: "firmwareVersions",
+          outputs: [
+            { internalType: "string", name: "version", type: "string" },
+            { internalType: "string", name: "hash", type: "string" },
+            { internalType: "uint256", name: "timestamp", type: "uint256" },
+          ],
+          stateMutability: "view",
+          type: "function",
+        },
+        {
+          inputs: [
+            { internalType: "string", name: "deviceId", type: "string" },
+            { internalType: "string", name: "publicKey", type: "string" },
+          ],
+          name: "registerDevice",
+          outputs: [],
+          stateMutability: "nonpayable",
+          type: "function",
+        },
+        {
+          inputs: [
+            { internalType: "string", name: "deviceId", type: "string" },
+            { internalType: "string", name: "logHash", type: "string" },
+          ],
+          outputs: [],
+          stateMutability: "nonpayable",
+          type: "function",
+        },
+        {
+          inputs: [
+            { internalType: "string", name: "version", type: "string" },
+            { internalType: "string", name: "hash", type: "string" },
+          ],
+          name: "verifyFirmware",
+          outputs: [{ internalType: "bool", name: "", type: "bool" }],
+          stateMutability: "view",
+          type: "function",
+        },
+      ];
+
+      // ── STATE ────────────────────────────────────────────────────────────────────
+      let provider = null,
+        contract = null,
+        signer = null;
+      // knownVersions: [{version, hash, timestamp, status}]
+      // Solidity mappings aren't iterable — we build this list from FirmwareAdded events
+      let knownVersions = [];
+      let knownDevices = [];
+      let sessionChecks = 0;
+      let logs = [];
+
+      // ── BOOT ─────────────────────────────────────────────────────────────────────
+      window.addEventListener("load", initBlockchain);
+      async function loadDeviceStatus() {
+        const res = await fetch("http://localhost:3000/device/status");
+        const data = await res.json();
+
+        const table = document.getElementById("deviceTableBody");
+        table.innerHTML = "";
+
+        Object.keys(data).forEach((deviceId) => {
+          const status = data[deviceId];
+
+          const row = `
+      <tr>
+        <td>${deviceId}</td>
+        <td style="color:${status === "ONLINE" ? "green" : "red"}">
+          ${status}
+        </td>
+      </tr>
+    `;
+
+          table.innerHTML += row;
+        });
+      }
+      window.onload = () => {
+        loadDeviceStatus();
+        setInterval(loadDeviceStatus, 3000);
+      };
+      async function initBlockchain() {
+        setConnStatus("connecting", "CONNECTING TO HARDHAT...");
+        try {
+          provider = new ethers.JsonRpcProvider(RPC_URL);
+          const network = await provider.getNetwork(); // throws if node is down
+          const block = await provider.getBlockNumber();
+          signer = await provider.getSigner();
+          contract = new ethers.Contract(
+            CONTRACT_ADDRESS,
+            CONTRACT_ABI,
+            signer,
+          );
+
+          setConnStatus("connected", "HARDHAT NODE — CHAIN " + network.chainId);
+          document.getElementById("connBanner").classList.add("hidden");
+          document.getElementById("registerBtn").disabled = false;
+          document.getElementById("verifyAllBtn").disabled = false;
+
+          addLog(
+            "DEPLOY",
+            "Connected — Chain " + network.chainId + " — Block #" + block,
+          );
+          updateBlockCounter();
+          await loadFirmwareFromChain();
+
+          await loadFirmwareFromEvents(); // replay history
+          contract.on("FirmwareAdded", onFirmwareAdded);
+          contract.on("LogStored", (deviceId, logHash) => {
+            addLog(
+              "LOG",
+              deviceId + " log stored: " + logHash.slice(0, 12) + "...",
+            );
+          }); // live events
+          setInterval(updateBlockCounter, 5000);
+        } catch (err) {
+          setConnStatus("disconnected", "NODE OFFLINE");
+          showConnError(
+            "Cannot reach " +
+              RPC_URL +
+              ". Is your Hardhat node running? (npx hardhat node)",
+          );
+          addLog("ERROR", "Connection failed: " + err.message);
+          renderTable();
+        }
+      }
+
+      // ── LOAD FROM PAST EVENTS ────────────────────────────────────────────────────
+      // The firmwareVersions mapping is not iterable from outside the contract,
+      // so we use queryFilter on FirmwareAdded to discover all versions,
+      // then read each one from the mapping.
+      async function loadFirmwareFromEvents() {
+        try {
+          const filter = contract.filters.FirmwareAdded();
+          const events = await contract.queryFilter(filter, 0, "latest");
+
+          const seen = new Set();
+          for (const evt of events) {
+            const ver = evt.args[0];
+            if (seen.has(ver)) continue;
+            seen.add(ver);
+            try {
+              const data = await contract.firmwareVersions(ver);
+              const ts = Number(data.timestamp) * 1000;
+              knownVersions.push({
+                version: data.version,
+                hash: data.hash,
+                timestamp: ts
+                  ? new Date(ts).toISOString().slice(0, 16).replace("T", " ") +
+                    " UTC"
+                  : "--",
+                status: "pending",
+              });
+            } catch (e) {
+              /* skip */
+            }
+          }
+
+          if (knownVersions.length === 0) {
+            addLog(
+              "DEPLOY",
+              "No firmware registered yet. Use the form to register the first one.",
+            );
+          } else {
+            addLog(
+              "DEPLOY",
+              "Loaded " +
+                knownVersions.length +
+                " version(s) from chain — verifying...",
+            );
+            await verifyAllSilent();
+            addLog("VERIFY", "Auto-verification complete");
+          }
+
+          renderTable();
+          updateStats();
+        } catch (err) {
+          addLog("ERROR", "Failed to load events: " + err.message);
+          renderTable();
+        }
+      }
+
+      // ── REAL-TIME EVENT HANDLER ──────────────────────────────────────────────────
+      async function onFirmwareAdded(version, hash) {
+        if (knownVersions.find((f) => f.version === version)) {
+          // Already tracked (our own tx); just refresh
+          renderTable();
+          updateStats();
+          return;
+        }
+        try {
+          const data = await contract.firmwareVersions(version);
+          const ts = Number(data.timestamp) * 1000;
+          knownVersions.unshift({
+            version,
+            hash,
+            timestamp: ts
+              ? new Date(ts).toISOString().slice(0, 16).replace("T", " ") +
+                " UTC"
+              : nowStr(),
+            status: "verified",
+          });
+        } catch (e) {
+          knownVersions.unshift({
+            version,
+            hash,
+            timestamp: nowStr(),
+            status: "verified",
+          });
+        }
+        addLog("REGISTER", version + " added via blockchain event");
+        renderTable();
+        updateStats();
+        showToast("Chain event: " + version + " detected");
+      }
+
+      // ── REGISTER FIRMWARE ────────────────────────────────────────────────────────
+      async function registerFirmware() {
+        const version = document.getElementById("fwVersion").value.trim();
+        const content = document.getElementById("fwContent").value.trim();
+        if (!version || !content) {
+          showToast("Fill in version and content", true);
+          return;
+        }
+        if (!contract) {
+          showToast("Not connected to blockchain", true);
+          return;
+        }
+
+        const hash = await sha256(content);
+        const btn = document.getElementById("registerBtn");
+        const txEl = document.getElementById("txStatus");
+
+        btn.disabled = true;
+        txEl.textContent = "Sending transaction...";
+
+        try {
+          const tx = await contract.addFirmware(version, hash);
+          txEl.textContent = "Mining: " + tx.hash.slice(0, 20) + "...";
+          await tx.wait();
+
+          if (!knownVersions.find((f) => f.version === version)) {
+            knownVersions.unshift({
+              version,
+              hash,
+              timestamp: nowStr(),
+              status: "verified",
+            });
+          }
+
+          addLog(
+            "REGISTER",
+            version + " registered — tx: " + tx.hash.slice(0, 20) + "...",
+          );
+          showToast(version + " registered on blockchain");
+          txEl.textContent = "Confirmed: " + tx.hash.slice(0, 20) + "...";
+
+          document.getElementById("fwVersion").value = "";
+          document.getElementById("fwContent").value = "";
+          document.getElementById("hashPreview").textContent =
+            "-- enter content to generate hash --";
+
+          renderTable();
+          updateStats();
+          setTimeout(() => {
+            txEl.textContent = "";
+          }, 5000);
+        } catch (err) {
+          txEl.textContent = "";
+          const msg =
+            (err && err.info && err.info.error && err.info.error.message) ||
+            err.message ||
+            "Transaction failed";
+          showToast(msg, true);
+          addLog("ERROR", msg);
+        } finally {
+          btn.disabled = false;
+        }
+      }
+
+      // ── VERIFY ONE ───────────────────────────────────────────────────────────────
+      async function verifyOne(version, hash) {
+        if (!contract) {
+          showToast("Not connected", true);
+          return;
+        }
+        try {
+          const result = await contract.verifyFirmware(version, hash);
+          sessionChecks++;
+          document.getElementById("totalChecks").textContent = sessionChecks;
+
+          const fw = knownVersions.find((f) => f.version === version);
+          if (fw) fw.status = result ? "verified" : "tampered";
+
+          if (result) {
+            addLog("VERIFY", version + " -- hash verified OK");
+            showToast(version + " verified -- hash matches");
+          } else {
+            showSecurityAlert("Firmware tampering detected on " + version);
+            addLog("TAMPER", version + " -- TAMPERED! Hash mismatch");
+            showToast(version + " is TAMPERED", true);
+            showAlert(version, hash);
+          }
+
+          renderTable();
+          updateStats();
+        } catch (err) {
+          addLog("ERROR", "Verify failed for " + version + ": " + err.message);
+          showToast("Verify call failed", true);
+        }
+      }
+
+      async function verifyAllSilent() {
+        for (const fw of knownVersions) {
+          try {
+            const result = await contract.verifyFirmware(fw.version, fw.hash);
+            fw.status = result ? "verified" : "tampered";
+          } catch (e) {
+            fw.status = "pending";
+          }
+        }
+      }
+
+      async function verifyAll() {
+        if (!contract) {
+          showToast("Not connected", true);
+          return;
+        }
+        showToast("Running verification on all firmware...");
+        for (let i = 0; i < knownVersions.length; i++) {
+          await verifyOne(knownVersions[i].version, knownVersions[i].hash);
+        }
+      }
+
+      // ── RENDER TABLE ─────────────────────────────────────────────────────────────
+      function renderTable() {
+        const tbody = document.getElementById("firmwareTable");
+        if (knownVersions.length === 0) {
+          tbody.innerHTML =
+            '<tr class="empty-row"><td colspan="5">' +
+            (contract
+              ? "No firmware registered yet."
+              : "Not connected to blockchain.") +
+            "</td></tr>";
+          return;
+        }
+        tbody.innerHTML = knownVersions
+          .map((fw) => {
+            const v = esc(fw.version),
+              h = esc(fw.hash),
+              t = esc(fw.timestamp);
+            const short = fw.hash.slice(0, 12) + "..." + fw.hash.slice(-6);
+            return (
+              "<tr>" +
+              '<td><span class="version-tag">' +
+              v +
+              "</span></td>" +
+              '<td><span class="hash-cell" title="' +
+              h +
+              '">' +
+              short +
+              "</span></td>" +
+              '<td><span class="timestamp">' +
+              t +
+              "</span></td>" +
+              '<td><span class="status-badge ' +
+              fw.status +
+              '"><span class="status-dot"></span>' +
+              fw.status.toUpperCase() +
+              "</span></td>" +
+              '<td><button class="action-btn" onclick="verifyOne(\'' +
+              v +
+              "','" +
+              h +
+              "')\">VERIFY</button></td>" +
+              "</tr>"
+            );
+          })
+          .join("");
+      }
+
+      // ── RENDER LOGS ───────────────────────────────────────────────────────────────
+      function renderLogs() {
+        const body = document.getElementById("logsBody");
+        if (logs.length === 0) {
+          body.innerHTML =
+            '<div class="log-entry"><span class="log-time">--</span><span class="log-type DEPLOY">INFO</span><span class="log-msg">No entries yet.</span></div>';
+          return;
+        }
+        body.innerHTML = logs
+          .map(
+            (l) =>
+              '<div class="log-entry">' +
+              '<span class="log-time">' +
+              l.time +
+              "</span>" +
+              '<span class="log-type ' +
+              l.type +
+              '">' +
+              l.type +
+              "</span>" +
+              '<span class="log-msg">' +
+              esc(l.msg) +
+              "</span>" +
+              "</div>",
+          )
+          .join("");
+      }
+
+      function addLog(type, msg) {
+        logs.unshift({ time: nowStr(), type, msg });
+        if (logs.length > 100) logs.pop();
+        renderLogs();
+      }
+
+      function clearLogs() {
+        logs = [];
+        renderLogs();
+        showToast("Logs cleared");
+      }
+
+      // ── STATS ─────────────────────────────────────────────────────────────────────
+      function updateStats() {
+        document.getElementById("totalFw").textContent = knownVersions.length;
+        document.getElementById("verifiedFw").textContent =
+          knownVersions.filter((f) => f.status === "verified").length;
+        document.getElementById("tamperedFw").textContent =
+          knownVersions.filter((f) => f.status === "tampered").length;
+      }
+
+      // ── BLOCK COUNTER ─────────────────────────────────────────────────────────────
+      async function updateBlockCounter() {
+        if (!provider) return;
+        try {
+          const block = await provider.getBlockNumber();
+          document.getElementById("blockCounter").textContent =
+            "BLOCK #" + block;
+        } catch (e) {}
+      }
+
+      // ── ALERT ────────────────────────────────────────────────────────────────────
+      function showAlert(version, hash) {
+        document.getElementById("alertTitle").textContent =
+          "TAMPER DETECTED -- " + version;
+        document.getElementById("alertDetail").textContent =
+          "Stored hash: " +
+          hash.slice(0, 12) +
+          "..." +
+          hash.slice(-6) +
+          " | Detected: " +
+          nowStr();
+        document.getElementById("alertBanner").classList.remove("hidden");
+      }
+
+      // ── LIVE HASH PREVIEW ─────────────────────────────────────────────────────────
+      document
+        .getElementById("fwContent")
+        .addEventListener("input", async function () {
+          const val = this.value.trim();
+          document.getElementById("hashPreview").textContent = val
+            ? await sha256(val)
+            : "-- enter content to generate hash --";
+        });
+
+      // ── HELPERS ───────────────────────────────────────────────────────────────────
+      async function sha256(str) {
+        const buf = await crypto.subtle.digest(
+          "SHA-256",
+          new TextEncoder().encode(str),
+        );
+        return Array.from(new Uint8Array(buf))
+          .map((b) => b.toString(16).padStart(2, "0"))
+          .join("");
+      }
+
+      function nowStr() {
+        return new Date().toISOString().slice(0, 16).replace("T", " ");
+      }
+
+      function esc(s) {
+        return String(s)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function setConnStatus(state, text) {
+        document.getElementById("chainStatus").className =
+          "chain-status " + state;
+        document.getElementById("chainStatusText").textContent = text;
+      }
+
+      function showConnError(msg) {
+        const b = document.getElementById("connBanner");
+        b.classList.add("error");
+        document.getElementById("connMsg").textContent = msg;
+      }
+
+      function showToast(msg, isError) {
+        const t = document.getElementById("toast");
+        t.textContent = msg;
+        t.style.borderColor = isError ? "var(--danger)" : "var(--accent2)";
+        t.style.color = isError ? "var(--danger)" : "var(--accent2)";
+        t.style.boxShadow = isError ? "var(--glow-red)" : "var(--glow-green)";
+        t.classList.add("show");
+        clearTimeout(t._t);
+        t._t = setTimeout(() => t.classList.remove("show"), 3500);
+      }
+      async function verifyDeviceFirmware() {
+        const version = document.getElementById("deviceVersion").value;
+        const fileInput = document.getElementById("deviceFile");
+
+        if (!version || fileInput.files.length === 0) {
+          showToast("Select firmware version and file", true);
+          return;
+        }
+
+        const file = fileInput.files[0];
+
+        const buffer = await file.arrayBuffer();
+
+        const hashBuffer = await crypto.subtle.digest("SHA-256", buffer);
+
+        const hash = Array.from(new Uint8Array(hashBuffer))
+          .map((b) => b.toString(16).padStart(2, "0"))
+          .join("");
+
+        try {
+          const result = await contract.verifyFirmware(version, hash);
+
+          if (result) {
+            showToast("Device firmware VERIFIED");
+
+            addLog(
+              "VERIFY",
+              "Device firmware " + version + " verified against blockchain",
+            );
+          } else {
+            showToast("DEVICE RUNNING TAMPERED FIRMWARE", true);
+
+            addLog("TAMPER", "Device firmware mismatch detected");
+
+            showAlert(version, hash);
+          }
+        } catch (err) {
+          showToast("Verification failed", true);
+
+          addLog("ERROR", err.message);
+        }
+      }
+      async function registerDevice() {
+        const deviceId = document.getElementById("deviceId").value.trim();
+        const publicKey = document.getElementById("deviceKey").value.trim();
+
+        if (!deviceId || !publicKey) {
+          showToast("Enter device ID and public key", true);
+          return;
+        }
+
+        const status = document.getElementById("deviceTx");
+
+        try {
+          status.textContent = "Sending transaction...";
+
+          const tx = await contract.registerDevice(deviceId, publicKey);
+
+          status.textContent = "Mining: " + tx.hash.slice(0, 20) + "...";
+
+          await tx.wait();
+          knownDevices.unshift({
+            deviceId: deviceId,
+            publicKey: publicKey,
+            time: nowStr(),
+          });
+
+          renderDeviceTable();
+
+          status.textContent = "Device registered successfully";
+
+          addLog("REGISTER", "Device " + deviceId + " registered");
+
+          showToast("Device registered on blockchain");
+
+          document.getElementById("deviceId").value = "";
+          document.getElementById("deviceKey").value = "";
+        } catch (err) {
+          status.textContent = "";
+
+          showToast(err.message, true);
+
+          addLog("ERROR", err.message);
+        }
+      }
+
+      function renderDeviceTable() {
+        const table = document.getElementById("deviceTable");
+
+        if (knownDevices.length === 0) {
+          table.innerHTML =
+            '<tr class="empty-row"><td colspan="3">No devices registered</td></tr>';
+          return;
+        }
+
+        table.innerHTML = knownDevices
+          .map(
+            (d) =>
+              "<tr>" +
+              "<td>" +
+              d.deviceId +
+              "</td>" +
+              "<td>" +
+              d.publicKey.substring(0, 20) +
+              "...</td>" +
+              "<td>" +
+              d.time +
+              "</td>" +
+              "</tr>",
+          )
+          .join("");
+      }
+      function showSecurityAlert(message) {
+        const banner = document.getElementById("alertBanner");
+
+        document.getElementById("alertTitle").textContent = "⚠ SECURITY ALERT";
+
+        document.getElementById("alertDetail").textContent = message;
+
+        banner.classList.remove("hidden");
+      }
+      async function loadFirmwareFromChain() {
+        try {
+          const fw = await contract.firmwareVersions("v1");
+
+          if (fw.hash && fw.hash !== "") {
+            knownVersions = [
+              {
+                version: fw.version,
+                hash: fw.hash,
+                timestamp: new Date(Number(fw.timestamp) * 1000).toISOString(),
+                status: "verified",
+              },
+            ];
+
+            renderTable();
+            updateStats();
+          }
+        } catch (err) {
+          console.error("Load error:", err);
+        }
+      }
+    </script>
+  </body>
+</html>
